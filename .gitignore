@@ -1,0 +1,25 @@
+﻿# Build artifacts
+*.exe
+/dist/
+
+# Backups
+*.backup
+*.backup-*
+*.bak
+
+# Temporary files
+*.tmp
+*.log
+
+# Local configuration and secrets
+.env
+.env.*
+config.json
+*.key
+*.pem
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
