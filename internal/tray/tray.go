@@ -1,13 +1,12 @@
-
 package tray
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
 	"image/png"
-	"bytes"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver/desktop"
@@ -24,14 +23,14 @@ func New(a fyne.App, w fyne.Window, onReset func(), onQuit func()) (*Tray, error
 		return nil, fmt.Errorf("не удалось создать системный трей")
 	}
 
-	t := &Tray{
-		app:    a,
-		window: w,
-	}
-
 	desktopApp, ok := a.(desktop.App)
 	if !ok {
 		return nil, fmt.Errorf("системный трей не поддерживается этой платформой")
+	}
+
+	t := &Tray{
+		app:    a,
+		window: w,
 	}
 
 	openItem := fyne.NewMenuItem("Открыть", func() {
@@ -44,7 +43,8 @@ func New(a fyne.App, w fyne.Window, onReset func(), onQuit func()) (*Tray, error
 	quitItem := fyne.NewMenuItem("Выход", onQuit)
 	quitItem.IsQuit = true
 
-	menu := fyne.NewMenu("Уведомления",
+	menu := fyne.NewMenu(
+		"Уведомления",
 		openItem,
 		fyne.NewMenuItemSeparator(),
 		resetItem,
@@ -60,6 +60,23 @@ func New(a fyne.App, w fyne.Window, onReset func(), onQuit func()) (*Tray, error
 	}
 
 	return t, nil
+}
+
+// SetWindow переключает окно, открываемое из системного трея.
+func (t *Tray) SetWindow(w fyne.Window) error {
+	if t == nil || w == nil {
+		return fmt.Errorf("не удалось переключить окно системного трея")
+	}
+
+	desktopApp, ok := t.app.(desktop.App)
+	if !ok {
+		return fmt.Errorf("системный трей недоступен")
+	}
+
+	t.window = w
+	desktopApp.SetSystemTrayWindow(w)
+
+	return nil
 }
 
 func (t *Tray) UpdateCounter(count int) error {
@@ -112,8 +129,6 @@ func createCounterIcon(count int) (fyne.Resource, error) {
 }
 
 func drawCounterText(img *image.RGBA, text string) {
-	// Число будет нарисовано отдельным простым пиксельным шрифтом.
-	// Здесь используются компактные символы 3x5.
 	font := map[rune][]string{
 		'0': {"111", "101", "101", "101", "111"},
 		'1': {"010", "110", "010", "010", "111"},

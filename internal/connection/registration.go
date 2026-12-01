@@ -3,8 +3,8 @@ package connection
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"os"
 	"runtime"
@@ -14,11 +14,14 @@ import (
 
 const ClientVersion = "0.1.0"
 
+var ErrAlreadyRegistered = errors.New("сотрудник уже зарегистрирован на другом компьютере")
+
 type RegistrationRequest struct {
-	FIO           string `json:"fio"`
-	Hostname      string `json:"hostname"`
-	OSName        string `json:"os_name"`
-	ClientVersion string `json:"client_version"`
+	FIO             string `json:"fio"`
+	Hostname        string `json:"hostname"`
+	OSName          string `json:"os_name"`
+	ClientVersion   string `json:"client_version"`
+	ReplaceExisting bool   `json:"replace_existing,omitempty"`
 }
 
 type RegistrationResponse struct {
@@ -29,6 +32,14 @@ type RegistrationResponse struct {
 }
 
 func Register(serverURL, fio string) (*RegistrationResponse, error) {
+	return register(serverURL, fio, false)
+}
+
+func RegisterReplacing(serverURL, fio string) (*RegistrationResponse, error) {
+	return register(serverURL, fio, true)
+}
+
+func register(serverURL, fio string, replaceExisting bool) (*RegistrationResponse, error) {
 	fio = strings.TrimSpace(fio)
 	serverURL = strings.TrimRight(strings.TrimSpace(serverURL), "/")
 
@@ -46,10 +57,11 @@ func Register(serverURL, fio string) (*RegistrationResponse, error) {
 	}
 
 	reqData := RegistrationRequest{
-		FIO:           fio,
-		Hostname:      hostname,
-		OSName:        runtime.GOOS,
-		ClientVersion: ClientVersion,
+		FIO:             fio,
+		Hostname:        hostname,
+		OSName:          runtime.GOOS,
+		ClientVersion:   ClientVersion,
+		ReplaceExisting: replaceExisting,
 	}
 
 	body, err := json.Marshal(reqData)
@@ -57,8 +69,9 @@ func Register(serverURL, fio string) (*RegistrationResponse, error) {
 		return nil, fmt.Errorf("ошибка подготовки запроса: %w", err)
 	}
 
-	client := &http.Client{
-		Timeout: 15 * time.Second,
+	client, err := newHTTPClient(15 * time.Second)
+	if err != nil {
+		return nil, err
 	}
 
 	resp, err := client.Post(
@@ -77,10 +90,15 @@ func Register(serverURL, fio string) (*RegistrationResponse, error) {
 		return nil, fmt.Errorf("сервер вернул некорректный ответ")
 	}
 
-	if resp.StatusCode != http.StatusCreated || !result.Success {
+	if resp.StatusCode != 201 || !result.Success {
+		if result.Code == "already_registered" {
+			return nil, ErrAlreadyRegistered
+		}
+
 		if result.Message != "" {
 			return nil, fmt.Errorf("%s", result.Message)
 		}
+
 		return nil, fmt.Errorf("ошибка регистрации: HTTP %d", resp.StatusCode)
 	}
 

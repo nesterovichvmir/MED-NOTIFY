@@ -1,4 +1,3 @@
-
 package connection
 
 import (
@@ -9,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"med-notify-client/internal/certificate"
 
 	"github.com/gorilla/websocket"
 )
@@ -79,11 +80,17 @@ func RunWebSocketWithCounter(
 	u.RawQuery = ""
 	u.Fragment = ""
 
+	tlsConfig, err := certificate.TLSConfig()
+	if err != nil {
+		return fmt.Errorf("не удалось настроить TLS: %w", err)
+	}
+
 	header := http.Header{}
 	header.Set("Authorization", "Bearer "+clientKey)
 
 	dialer := websocket.Dialer{
 		HandshakeTimeout: 10 * time.Second,
+		TLSClientConfig:  tlsConfig,
 	}
 
 	conn, response, err := dialer.DialContext(ctx, u.String(), header)

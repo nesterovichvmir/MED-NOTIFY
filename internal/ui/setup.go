@@ -1,7 +1,7 @@
-
 package ui
 
 import (
+	"errors"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -64,10 +64,56 @@ func NewSetupWindow(a fyne.App, onRegistered func()) fyne.Window {
 		registerButton.SetText("Регистрация...")
 
 		go func() {
-			result, err := connection.Register(
-				serverValue,
-				fioValue,
-			)
+			result, err := connection.Register(serverValue, fioValue)
+
+			if errors.Is(err, connection.ErrAlreadyRegistered) {
+				fyne.Do(func() {
+					dialog.ShowConfirm(
+						"Сотрудник уже зарегистрирован",
+						"Сотрудник уже зарегистрирован на другом компьютере. Перерегистрировать на этом компьютере?",
+						func(confirmed bool) {
+							if !confirmed {
+								registerButton.Enable()
+								registerButton.SetText("Зарегистрировать компьютер")
+								return
+							}
+
+							registerButton.Disable()
+							registerButton.SetText("Перенос регистрации...")
+
+							go func() {
+								result, err := connection.RegisterReplacing(
+									serverValue,
+									fioValue,
+								)
+
+								if err == nil {
+									err = storage.Save(storage.Config{
+										FIO:       fioValue,
+										ServerURL: serverValue,
+										ClientKey: result.ClientKey,
+									})
+								}
+
+								fyne.Do(func() {
+									if err != nil {
+										registerButton.Enable()
+										registerButton.SetText("Зарегистрировать компьютер")
+										dialog.ShowError(err, w)
+										return
+									}
+
+									if onRegistered != nil {
+										onRegistered()
+									}
+								})
+							}()
+						},
+						w,
+					)
+				})
+				return
+			}
 
 			if err == nil {
 				err = storage.Save(storage.Config{
@@ -80,9 +126,7 @@ func NewSetupWindow(a fyne.App, onRegistered func()) fyne.Window {
 			fyne.Do(func() {
 				if err != nil {
 					registerButton.Enable()
-					registerButton.SetText(
-						"Зарегистрировать компьютер",
-					)
+					registerButton.SetText("Зарегистрировать компьютер")
 					dialog.ShowError(err, w)
 					return
 				}

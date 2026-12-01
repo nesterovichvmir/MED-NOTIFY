@@ -1,4 +1,3 @@
-
 package main
 
 import (
@@ -23,17 +22,25 @@ import (
 	"med-notify-client/internal/ui"
 )
 
+type appController struct {
+	app             fyne.App
+	systemTray      *tray.Tray
+	setupWindow     fyne.Window
+	mainWindow      fyne.Window
+	cancel          context.CancelFunc
+	cfg             *storage.Config
+	resetInProgress bool
+}
+
 func main() {
 	acquired, err := instance.Acquire()
-	if err != nil {
-		return
-	}
-	if !acquired {
+	if err != nil || !acquired {
 		return
 	}
 	defer instance.Release()
 
 	a := app.NewWithID("ru.cardio32.mednotify")
+	controller := &appController{app: a}
 
 	installed, err := certificate.IsInstalled()
 
@@ -42,26 +49,188 @@ func main() {
 
 		if loadErr != nil {
 			showErrorWindow(a, loadErr.Error())
-			a.Run()
-			return
+		} else if cfg != nil {
+			controller.startRegisteredApp(cfg)
+		} else {
+			controller.showSetupWindow()
 		}
-
-		if cfg != nil {
-			startRegisteredApp(a, cfg)
-			a.Run()
-			return
-		}
-
-		showSetupWindow(a)
-		a.Run()
-		return
+	} else {
+		showCertificateWindow(a, err, controller.showSetupWindow)
 	}
 
-	showCertificateWindow(a, err)
 	a.Run()
 }
 
-func showCertificateWindow(a fyne.App, checkErr error) {
+func (c *appController) ensureTray(w fyne.Window) error {
+	if c.systemTray == nil {
+		systemTray, err := tray.New(
+			c.app,
+			w,
+			c.resetRegistration,
+			c.quit,
+		)
+		if err != nil {
+			return err
+		}
+		c.systemTray = systemTray
+		return nil
+	}
+
+	return c.systemTray.SetWindow(w)
+}
+
+func (c *appController) showSetupWindow() {
+	if c.setupWindow == nil {
+		c.setupWindow = ui.NewSetupWindow(c.app, c.onRegistered)
+	}
+
+	if err := c.ensureTray(c.setupWindow); err != nil {
+		dialog.ShowError(err, c.setupWindow)
+	}
+
+	c.setupWindow.Show()
+	c.setupWindow.RequestFocus()
+}
+
+func (c *appController) onRegistered() {
+	cfg, err := storage.Load()
+	if err != nil {
+		dialog.ShowError(err, c.setupWindow)
+		return
+	}
+
+	if cfg == nil {
+		dialog.ShowError(
+			errors.New("настройки регистрации не найдены"),
+			c.setupWindow,
+		)
+		return
+	}
+
+	c.setupWindow.Hide()
+	c.startRegisteredApp(cfg)
+}
+
+func (c *appController) startRegisteredApp(cfg *storage.Config) {
+	if c.cancel != nil {
+		c.cancel()
+		c.cancel = nil
+	}
+
+	w := c.app.NewWindow("Уведомления")
+	w.Resize(fyne.NewSize(420, 200))
+
+	title := widget.NewLabelWithStyle(
+		"Компьютер зарегистрирован",
+		fyne.TextAlignCenter,
+		fyne.TextStyle{Bold: true},
+	)
+
+	employee := widget.NewLabel("Сотрудник: " + cfg.FIO)
+	status := widget.NewLabel("Подключение к серверу...")
+
+	w.SetContent(container.NewVBox(
+		title,
+		widget.NewSeparator(),
+		employee,
+		status,
+	))
+
+	if err := c.ensureTray(w); err != nil {
+		w.SetContent(container.NewVBox(
+			widget.NewLabel("Не удалось запустить системный трей."),
+			widget.NewLabel(err.Error()),
+			widget.NewButton("Выход", c.quit),
+		))
+		w.Show()
+		return
+	}
+
+	c.mainWindow = w
+	c.cfg = cfg
+
+	if err := autostart.Enable(); err != nil {
+		status.SetText("Не удалось включить автозапуск: " + err.Error())
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	c.cancel = cancel
+
+	go runConnectionLoop(ctx, c.app, status, c.systemTray, cfg)
+}
+
+func (c *appController) resetRegistration() {
+	if c.cfg == nil || c.mainWindow == nil || c.resetInProgress {
+		return
+	}
+
+	dialog.ShowConfirm(
+		"Сброс регистрации",
+		"Сбросить регистрацию этого компьютера на сервере? После сброса потребуется повторная регистрация.",
+		func(confirmed bool) {
+			if !confirmed {
+				return
+			}
+
+			c.resetInProgress = true
+			cfg := c.cfg
+			window := c.mainWindow
+
+			go func() {
+				resetErr := connection.ResetRegistration(
+					cfg.ServerURL,
+					cfg.ClientKey,
+				)
+
+				if resetErr == nil {
+					resetErr = storage.Delete()
+					if resetErr != nil {
+						resetErr = fmt.Errorf(
+							"сервер сбросил регистрацию, но локальный файл настроек удалить не удалось: %w",
+							resetErr,
+						)
+					}
+				}
+
+				fyne.Do(func() {
+					c.resetInProgress = false
+
+					if resetErr != nil {
+						dialog.ShowError(resetErr, window)
+						return
+					}
+
+					if c.cancel != nil {
+						c.cancel()
+						c.cancel = nil
+					}
+
+					c.cfg = nil
+					c.mainWindow = nil
+					window.Hide()
+
+					c.showSetupWindow()
+				})
+			}()
+		},
+		c.mainWindow,
+	)
+}
+
+func (c *appController) quit() {
+	if c.cancel != nil {
+		c.cancel()
+		c.cancel = nil
+	}
+
+	c.app.Quit()
+}
+
+func showCertificateWindow(
+	a fyne.App,
+	checkErr error,
+	onInstalled func(),
+) {
 	w := a.NewWindow("Уведомления")
 	w.Resize(fyne.NewSize(440, 220))
 
@@ -101,7 +270,7 @@ func showCertificateWindow(a fyne.App, checkErr error) {
 				}
 
 				w.Close()
-				showSetupWindow(a)
+				onInstalled()
 			})
 		}()
 	}
@@ -119,31 +288,6 @@ func showCertificateWindow(a fyne.App, checkErr error) {
 	w.Show()
 }
 
-func showSetupWindow(a fyne.App) {
-	var setupWindow fyne.Window
-
-	setupWindow = ui.NewSetupWindow(a, func() {
-		cfg, err := storage.Load()
-		if err != nil {
-			dialog.ShowError(err, setupWindow)
-			return
-		}
-
-		if cfg == nil {
-			dialog.ShowError(
-				errors.New("настройки регистрации не найдены"),
-				setupWindow,
-			)
-			return
-		}
-
-		setupWindow.Close()
-		startRegisteredApp(a, cfg)
-	})
-
-	setupWindow.Show()
-}
-
 func showErrorWindow(a fyne.App, message string) {
 	w := a.NewWindow("Уведомления")
 	w.Resize(fyne.NewSize(420, 180))
@@ -157,111 +301,6 @@ func showErrorWindow(a fyne.App, message string) {
 	))
 
 	w.Show()
-}
-
-func startRegisteredApp(a fyne.App, cfg *storage.Config) {
-	w := a.NewWindow("Уведомления")
-	w.Resize(fyne.NewSize(420, 200))
-
-	title := widget.NewLabelWithStyle(
-		"Компьютер зарегистрирован",
-		fyne.TextAlignCenter,
-		fyne.TextStyle{Bold: true},
-	)
-
-	employee := widget.NewLabel("Сотрудник: " + cfg.FIO)
-	status := widget.NewLabel("Подключение к серверу...")
-
-	w.SetContent(container.NewVBox(
-		title,
-		widget.NewSeparator(),
-		employee,
-		status,
-	))
-
-	ctx, cancel := context.WithCancel(context.Background())
-
-	resetInProgress := false
-
-	systemTray, trayErr := tray.New(
-		a,
-		w,
-		func() {
-			if resetInProgress {
-				return
-			}
-
-			dialog.ShowConfirm(
-				"Сброс регистрации",
-				"Сбросить регистрацию этого компьютера на сервере? После сброса потребуется повторная регистрация.",
-				func(confirmed bool) {
-					if !confirmed {
-						return
-					}
-
-					resetInProgress = true
-
-					go func() {
-						resetErr := connection.ResetRegistration(
-							cfg.ServerURL,
-							cfg.ClientKey,
-						)
-
-						if resetErr == nil {
-							resetErr = storage.Delete()
-							if resetErr != nil {
-								resetErr = fmt.Errorf(
-									"сервер уже сбросил регистрацию, но локальный файл настроек удалить не удалось: %w. Файл находится в %%APPDATA%%\\Уведомления\\config.json",
-									resetErr,
-								)
-							}
-						}
-
-						fyne.Do(func() {
-							if resetErr != nil {
-								resetInProgress = false
-								dialog.ShowError(resetErr, w)
-								return
-							}
-
-							cancel()
-							a.Quit()
-						})
-					}()
-				},
-				w,
-			)
-		},
-		func() {
-			cancel()
-			a.Quit()
-		},
-	)
-
-	if trayErr != nil {
-		cancel()
-
-		w.SetContent(container.NewVBox(
-			widget.NewLabel("Не удалось запустить системный трей."),
-			widget.NewLabel(trayErr.Error()),
-			widget.NewButton("Выход", func() {
-				a.Quit()
-			}),
-		))
-
-		w.Show()
-		return
-	}
-
-	if err := autostart.Enable(); err != nil {
-		status.SetText("Не удалось включить автозапуск: " + err.Error())
-	}
-
-	w.SetCloseIntercept(func() {
-		w.Hide()
-	})
-
-	go runConnectionLoop(ctx, a, status, systemTray, cfg)
 }
 
 func runConnectionLoop(

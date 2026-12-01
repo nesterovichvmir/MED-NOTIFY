@@ -1,4 +1,3 @@
-
 package connection
 
 import (
@@ -11,9 +10,9 @@ import (
 )
 
 type ResetRegistrationResponse struct {
-	Success   bool   `json:"success"`
-	Message   string `json:"message"`
-	ComputerID int   `json:"computer_id"`
+	Success    bool   `json:"success"`
+	Message    string `json:"message"`
+	ComputerID int    `json:"computer_id"`
 }
 
 func ResetRegistration(serverURL, clientKey string) error {
@@ -45,8 +44,9 @@ func ResetRegistration(serverURL, clientKey string) error {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+clientKey)
 
-	client := &http.Client{
-		Timeout: 20 * time.Second,
+	client, err := newHTTPClient(20 * time.Second)
+	if err != nil {
+		return err
 	}
 
 	resp, err := client.Do(req)

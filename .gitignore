@@ -23,3 +23,11 @@ config.json
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local Linux build artifacts
+/med-notify
+/med-notify-test
+
+# Local backup copies
+/backup-before-transfer/
+cmd/client/main.go.before-tray-fix
