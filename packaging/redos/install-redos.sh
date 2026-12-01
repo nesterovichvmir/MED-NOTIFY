@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-REPO="nesterovichvmir/med-notify-client-dev"
+REPO="nesterovichvmir/MED-NOTIFY"
 TAG="redos-v1.0.0"
 RPM_NAME="med-notify-1.0.0-1.el7.x86_64.rpm"
 BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
