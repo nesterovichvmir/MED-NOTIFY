@@ -1,0 +1,280 @@
+{
+  "name": "MED-NOTIFY — проверка и регистрация ПК",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "__MED_NOTIFY_WEBHOOK_PATH__",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "name": "MED-NOTIFY Webhook"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const input = $input.first().json;\nconst body = input.body && typeof input.body === 'object' ? input.body : input;\nconst fio = String(body.fio || '').trim();\nconst hasComputerId = Object.prototype.hasOwnProperty.call(body, 'computer_id');\nconst action = String(body.action || (hasComputerId ? 'register' : 'check'));\nconst computerId = Number(body.computer_id);\nif (!fio) throw new Error('Не указано ФИО сотрудника');\nif (!['check', 'register', 'reset'].includes(action)) throw new Error('Неизвестное действие');\nif (action !== 'check' && (!Number.isSafeInteger(computerId) || computerId <= 0)) throw new Error('Некорректный ID компьютера');\nreturn [{ json: { fio, action, computer_id: computerId } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "name": "Parse Request"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "__DATA_TABLE_ID__",
+          "mode": "list",
+          "cachedResultName": "report_recipients"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "fio",
+              "keyValue": "={{ $('Parse Request').item.json.fio }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "name": "Find Employee",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const request = $('Parse Request').first().json;\nconst row = $input.first().json;\nconst found = Boolean(row && row.id);\nif (!found) {\n  return [{ json: { update: false, response: { found: false, fio: request.fio } } }];\n}\nif (request.action === 'check') {\n  return [{ json: { update: false, response: { found: true, fio: request.fio } } }];\n}\nreturn [{\n  json: {\n    update: true,\n    new_computer_id: request.action === 'reset' ? null : request.computer_id,\n    response: {\n      found: true,\n      fio: request.fio,\n      action: request.action,\n      computer_id: request.computer_id\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "name": "Prepare Response"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b38c5ac2-4210-4dd0-a6c9-8c8f49a56e6a",
+              "leftValue": "={{ $json.update }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        960,
+        0
+      ],
+      "name": "Needs Data Table Update"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "__DATA_TABLE_ID__",
+          "mode": "list",
+          "cachedResultName": "report_recipients"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "fio",
+              "keyValue": "={{ $('Parse Request').item.json.fio }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "computer_id": "={{ $('Prepare Response').item.json.new_computer_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "fio",
+              "displayName": "fio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "max_user_id",
+              "displayName": "max_user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "computer_id",
+              "displayName": "computer_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "attemptToConvertTypes": false,
+        "convertFieldsToString": false,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        -120
+      ],
+      "name": "Update Computer ID"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: $('Prepare Response').first().json.response }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -120
+      ],
+      "name": "Registration Response"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: $('Prepare Response').first().json.response }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        120
+      ],
+      "name": "Check Response"
+    }
+  ],
+  "connections": {
+    "MED-NOTIFY Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Request": {
+      "main": [
+        [
+          {
+            "node": "Find Employee",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Employee": {
+      "main": [
+        [
+          {
+            "node": "Prepare Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Response": {
+      "main": [
+        [
+          {
+            "node": "Needs Data Table Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Data Table Update": {
+      "main": [
+        [
+          {
+            "node": "Update Computer ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Computer ID": {
+      "main": [
+        [
+          {
+            "node": "Registration Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  }
+}
