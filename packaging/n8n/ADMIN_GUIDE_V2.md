@@ -1,11 +1,11 @@
 # Полное руководство администратора
-## MAX + n8n v2 — установка модулей СЭМД и VK → MAX
+## MED-NOTIFY + n8n — установка интеграций СЭМД и VK → MAX
 
 Это руководство предназначено для администратора, который устанавливает систему на сервере Ubuntu и впервые работает с n8n, MAX и Callback API ВКонтакте.
 
 ## 1. Что устанавливается
 
-Платформа n8n общая для двух модулей:
+Платформа n8n общая для MED-NOTIFY, СЭМД и VK → MAX. Базовый workflow MED-NOTIFY проверяет ФИО сотрудника и синхронизирует ID зарегистрированного компьютера с общей Data Table.
 
 | Модуль | Назначение |
 |---|---|
@@ -57,8 +57,9 @@
 ```bash
 sudo apt update
 sudo apt install -y git screen
-sudo git clone https://github.com/nesterovichvmir/MAX-n8n-install.git /opt/MAX-n8n-install
-sudo screen -S max-install bash /opt/MAX-n8n-install/v2/install.sh
+sudo bash install.sh
+
+В общем меню выберите нужный состав: MED-NOTIFY + СЭМД + VK → MAX; MED-NOTIFY + СЭМД; MED-NOTIFY + VK → MAX; либо только MED-NOTIFY. Базовый workflow интеграции MED-NOTIFY устанавливается всегда.
 ```
 
 Установка запускается внутри сеанса `screen`. Это позволяет ей продолжиться, даже если SSH/PuTTY отключится.
