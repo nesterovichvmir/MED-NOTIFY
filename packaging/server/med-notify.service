@@ -1,0 +1,24 @@
+[Unit]
+Description=MED-NOTIFY Medical Notification WebSocket Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=med-notify
+Group=med-notify
+WorkingDirectory=/opt/med-notify
+EnvironmentFile=/opt/med-notify/config/server.env
+ExecStart=/opt/med-notify/bin/med-notify
+Restart=always
+RestartSec=5
+TimeoutStopSec=90
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/med-notify/logs /opt/med-notify/data
+
+[Install]
+WantedBy=multi-user.target
