@@ -41,8 +41,9 @@
 ```bash
 sudo apt update
 sudo apt install -y git screen
-sudo git clone https://github.com/nesterovichvmir/MAX-n8n-install.git /opt/MAX-n8n-install
-sudo screen -S max-install bash /opt/MAX-n8n-install/v2/install.sh
+sudo bash install.sh
+
+Выбор модулей выполняется в общем меню MED-NOTIFY. Для длительной установки рекомендуется заранее запустить сеанс `screen` и выполнить в нём `sudo bash install.sh`.
 ```
 
 Если SSH-соединение оборвалось, переподключитесь и вернитесь в сеанс:
