@@ -16,6 +16,7 @@ def check(condition, message):
 
 vk = load("workflow.vk.template.json")
 semd = load("workflow.semd.template.json")
+med = load("workflow.med-notify.template.json")
 vk_nodes = vk.get("nodes", [])
 semd_nodes = semd.get("nodes", [])
 vk_by_name = {n.get("name"): n for n in vk_nodes}
@@ -117,4 +118,22 @@ check('"node","-e"' in configure and '["docker","inspect",' in configure,
       "SSH reachability from the n8n container is tested")
 check("/root/.n8n-vk-ssh-password" in configure,
       "SSH password persists securely across reruns")
+med_nodes = med.get("nodes", [])
+med_by_name = {n.get("name"): n for n in med_nodes}
+check(len(med_nodes) == 8 and len(med_by_name) == len(med_nodes),
+      "MED-NOTIFY workflow contains eight uniquely named nodes")
+check(med_by_name.get("MED-NOTIFY Webhook", {}).get("parameters", {}).get("path") == "__MED_NOTIFY_WEBHOOK_PATH__",
+      "MED-NOTIFY workflow uses a generated webhook path placeholder")
+check(sum(1 for n in med_nodes if n.get("type") == "n8n-nodes-base.dataTable") == 2,
+      "MED-NOTIFY workflow reads and updates the shared report_recipients Data Table")
+med_code = "\\n".join(n.get("parameters", {}).get("jsCode", "") for n in med_nodes
+                     if n.get("type") == "n8n-nodes-base.code")
+check(all(x in med_code for x in ("found", "computer_id", "reset", "register")),
+      "MED-NOTIFY workflow implements employee check, computer registration and reset")
+check("install_med_notify" in configure and "computer_id" in configure
+      and ".med-notify-n8n-webhook-url" in configure,
+      "n8n configurator installs MED-NOTIFY integration and saves its webhook URL")
+check('MED_NOTIFY_MODULES' in install and 'MODULES="med semd vk"' in install,
+      "n8n installer accepts the module selection from the unified installer")
+
 print("\nStatic package checks passed. Functional testing on a disposable VM is still required.")
