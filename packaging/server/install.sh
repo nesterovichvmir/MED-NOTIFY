@@ -21,7 +21,7 @@ die() { printf '[ОШИБКА] %s\n' "$*" >&2; exit 1; }
 [[ -f "$SERVICE_SOURCE" ]] || die "Не найден файл systemd: $SERVICE_SOURCE"
 [[ -f "$CA_KEY_SOURCE" ]] || die "В установочном комплекте отсутствует закрытый ключ CA."
 
-. /etc/os-release"
+. /etc/os-release
 [[ "${ID:-}" == "ubuntu" && ( "${VERSION_ID:-}" == "22.04" || "${VERSION_ID:-}" == "24.04" ) ]] || \
   die "Поддерживаются Ubuntu 22.04 и Ubuntu 24.04. Обнаружено: ${PRETTY_NAME:-неизвестная ОС}"
 [[ "$(uname -m)" == "x86_64" ]] || die "Поддерживается архитектура x86_64"
@@ -88,8 +88,8 @@ CA_KEY="$TMP_CA/ca.key"
 install -o root -g root -m 600 "$CA_KEY_SOURCE" "$CA_KEY"
 TMP_CERT=""
 cleanup() {
-  [[ -n "$TMP_CA" ]] && rm -rf "$TMP_CA"
-  [[ -n "$TMP_CERT" ]] && rm -rf "$TMP_CERT"
+  if [[ -n "$TMP_CA" ]]; then rm -rf "$TMP_CA"; fi
+  if [[ -n "$TMP_CERT" ]]; then rm -rf "$TMP_CERT"; fi
 }
 trap cleanup EXIT
 
