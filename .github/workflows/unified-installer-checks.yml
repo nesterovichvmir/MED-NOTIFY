@@ -1,0 +1,31 @@
+name: Unified installer checks
+
+on:
+  push:
+    branches:
+      - feature/linux-server-installer
+  pull_request:
+    branches:
+      - feature/linux-server-installer
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Check shell syntax
+        run: bash -n install.sh packaging/n8n/install.sh packaging/server/install.sh packaging/server/install-online.sh
+      - name: Validate workflow JSON
+        run: |
+          python -m json.tool packaging/n8n/workflow.med-notify.template.json > /dev/null
+          python -m json.tool packaging/n8n/workflow.semd.template.json > /dev/null
+          python -m json.tool packaging/n8n/workflow.vk.template.json > /dev/null
+      - name: Compile Python
+        run: python -m py_compile packaging/n8n/configure.py packaging/n8n/check_package.py
+      - name: Check package integrity
+        run: python packaging/n8n/check_package.py
