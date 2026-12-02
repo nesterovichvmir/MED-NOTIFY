@@ -77,8 +77,13 @@ printf '\nУстановка MED-NOTIFY на Ubuntu\n'
 printf 'Автоматически определённый IP: %s\n' "$SERVER_IP"
 printf 'Порт сервера: %s (фиксированный)\n\n' "$PORT"
 
-read -r -p "HTTPS URL webhook n8n [${EXISTING_N8N_URL:-обязательно указать}]: " N8N_URL
-N8N_URL="${N8N_URL:-$EXISTING_N8N_URL}"
+N8N_URL="${MED_NOTIFY_N8N_WEBHOOK_URL:-}"
+if [[ -n "$N8N_URL" ]]; then
+  log "Используется webhook интеграции MED-NOTIFY, настроенный общим установщиком"
+else
+  read -r -p "HTTPS URL webhook n8n [${EXISTING_N8N_URL:-обязательно указать}]: " N8N_URL
+  N8N_URL="${N8N_URL:-$EXISTING_N8N_URL}"
+fi
 [[ "$N8N_URL" =~ ^https://[^[:space:]]+$ ]] || die "Укажи корректный HTTPS URL webhook n8n"
 
 # Copy the bundled CA key to a root-only temporary directory. Never install it with the service.
