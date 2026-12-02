@@ -9,6 +9,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 SOURCE_DIR="$REPO_ROOT/server"
 CA_CERT_SOURCE="$REPO_ROOT/certs/ca.crt"
+CA_KEY_SOURCE="$SCRIPT_DIR/ca.key"
 SERVICE_SOURCE="$SCRIPT_DIR/med-notify.service"
 
 log() { printf '[MED-NOTIFY] %s\n' "$*"; }
@@ -18,14 +19,23 @@ die() { printf '[ОШИБКА] %s\n' "$*" >&2; exit 1; }
 [[ -f "$SOURCE_DIR/go.mod" ]] || die "Не найдена серверная часть: $SOURCE_DIR"
 [[ -f "$CA_CERT_SOURCE" ]] || die "Не найден корневой сертификат: $CA_CERT_SOURCE"
 [[ -f "$SERVICE_SOURCE" ]] || die "Не найден файл systemd: $SERVICE_SOURCE"
+[[ -f "$CA_KEY_SOURCE" ]] || die "В установочном комплекте отсутствует закрытый ключ CA."
 
-. /etc/os-release
+. /etc/os-release"
 [[ "${ID:-}" == "ubuntu" && ( "${VERSION_ID:-}" == "22.04" || "${VERSION_ID:-}" == "24.04" ) ]] || \
   die "Поддерживаются Ubuntu 22.04 и Ubuntu 24.04. Обнаружено: ${PRETTY_NAME:-неизвестная ОС}"
 [[ "$(uname -m)" == "x86_64" ]] || die "Поддерживается архитектура x86_64"
 
-for cmd in curl openssl ip python3 tar systemctl awk sed install useradd getent; do
-  command -v "$cmd" >/dev/null 2>&1 || die "Не найдена обязательная команда '$cmd'. Установи пакет, содержащий эту команду, и повтори запуск."
+# Install prerequisites automatically on a clean Ubuntu system.
+command -v apt-get >/dev/null 2>&1 || die "Не найден apt-get. Автоматическая установка зависимостей поддерживается только в Ubuntu."
+export DEBIAN_FRONTEND=noninteractive
+log "Проверка и установка системных зависимостей"
+apt-get update
+apt-get install -y --no-install-recommends \
+  ca-certificates curl openssl iproute2 python3 tar util-linux gawk sed coreutils passwd systemd
+
+for cmd in curl openssl ip python3 tar systemctl awk sed install useradd getent head stat groupadd id date sha256sum sort df chmod chown cp rm mktemp flock; do
+  command -v "$cmd" >/dev/null 2>&1 || die "После установки зависимостей не найдена команда '$cmd'."
 done
 
 FREE_KB="$(df -Pk /opt 2>/dev/null | awk 'NR==2 {print $4}')"
@@ -38,6 +48,17 @@ if [[ -z "$SERVER_IP" ]]; then
   SERVER_IP="$(ip -o -4 addr show scope global | awk '$2 !~ /^(docker|br-|veth|virbr)/ {split($4,a,"/"); print a[1]; exit}')"
 fi
 [[ -n "$SERVER_IP" ]] || die "Не удалось автоматически определить IPv4-адрес сервера. Проверь сетевой интерфейс и повтори запуск."
+
+printf '\\nАвтоматически определён IPv4-адрес сервера: %s\\n' "$SERVER_IP"
+read -r -p "Использовать этот IP-адрес? [Д/н]: " CONFIRM_IP
+case "${CONFIRM_IP,,}" in
+  н|нет|n|no)
+    read -r -p "Введи IPv4-адрес, по которому клиенты будут обращаться к серверу: " SERVER_IP
+    python3 -c 'import ipaddress,sys; ipaddress.IPv4Address(sys.argv[1])' "$SERVER_IP" 2>/dev/null || die "Указан некорректный IPv4-адрес."
+    ;;
+  ""|д|да|y|yes) ;;
+  *) die "Ответь «да» или «нет»." ;;
+esac
 
 # Read existing values without displaying secrets.
 EXISTING_N8N_URL=""
@@ -60,20 +81,21 @@ read -r -p "HTTPS URL webhook n8n [${EXISTING_N8N_URL:-обязательно у
 N8N_URL="${N8N_URL:-$EXISTING_N8N_URL}"
 [[ "$N8N_URL" =~ ^https://[^[:space:]]+$ ]] || die "Укажи корректный HTTPS URL webhook n8n"
 
-DEFAULT_CA_KEY="/root/med-notify-ca/ca.key"
-read -r -p "Путь к закрытому ключу существующего корневого CA [${DEFAULT_CA_KEY}]: " CA_KEY
-CA_KEY="${CA_KEY:-$DEFAULT_CA_KEY}"
-[[ -f "$CA_KEY" ]] || die "Не найден закрытый ключ CA: $CA_KEY. Перед установкой безопасно размести его на сервере с правами root-only."
-[[ "$(stat -c '%u' "$CA_KEY")" == "0" ]] || die "Закрытый ключ CA должен принадлежать root"
-CA_KEY_MODE="$(stat -c '%a' "$CA_KEY")"
-if (( (8#$CA_KEY_MODE & 077) != 0 )); then die "Права закрытого ключа CA должны запрещать доступ группе и остальным (например, chmod 600)"; fi
+# Copy the bundled CA key to a root-only temporary directory. Never install it with the service.
+TMP_CA="$(mktemp -d -t med-notify-ca.XXXXXX)"
+chmod 700 "$TMP_CA"
+CA_KEY="$TMP_CA/ca.key"
+install -o root -g root -m 600 "$CA_KEY_SOURCE" "$CA_KEY"
+TMP_CERT=""
+cleanup() {
+  [[ -n "$TMP_CA" ]] && rm -rf "$TMP_CA"
+  [[ -n "$TMP_CERT" ]] && rm -rf "$TMP_CERT"
+}
+trap cleanup EXIT
 
-CA_CERT_TMP="$(mktemp)"
-trap 'rm -f "$CA_CERT_TMP"' EXIT
-cp "$CA_CERT_SOURCE" "$CA_CERT_TMP"
-CA_PUB="$(openssl x509 -in "$CA_CERT_TMP" -pubkey -noout | openssl pkey -pubin -outform DER 2>/dev/null | sha256sum | awk '{print $1}')"
+CA_PUB="$(openssl x509 -in "$CA_CERT_SOURCE" -pubkey -noout | openssl pkey -pubin -outform DER 2>/dev/null | sha256sum | awk '{print $1}')"
 KEY_PUB="$(openssl pkey -in "$CA_KEY" -pubout -outform DER 2>/dev/null | sha256sum | awk '{print $1}')"
-[[ -n "$CA_PUB" && "$CA_PUB" == "$KEY_PUB" ]] || die "Закрытый ключ не соответствует опубликованному certs/ca.crt. Сертификат и ключ клиентов менять нельзя."
+[[ -n "$CA_PUB" && "$CA_PUB" == "$KEY_PUB" ]] || die "Закрытый ключ из комплекта не соответствует certs/ca.crt. Установка остановлена."
 
 # Preserve current configuration values and generate tokens only on first installation.
 TEST_TOKEN="$EXISTING_TEST_TOKEN"
@@ -129,7 +151,9 @@ install -d -o "$APP_NAME" -g "$APP_NAME" -m 750 "$APP_ROOT/certs"
 # Issue a fresh server certificate signed by the existing CA. Only the server key is stored here.
 install -m 644 "$CA_CERT_SOURCE" "$APP_ROOT/certs/ca.crt"
 TMP_CERT="$(mktemp -d)"
-trap 'rm -rf "$TMP_CERT" "$CA_CERT_TMP"' EXIT
+CA_STATE_DIR="/var/lib/med-notify-ca"
+install -d -o root -g root -m 700 "$CA_STATE_DIR"
+CA_SERIAL_FILE="$CA_STATE_DIR/ca.srl"
 cat > "$TMP_CERT/server.ext" <<EXT
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature,keyEncipherment
@@ -142,10 +166,14 @@ openssl req -new -newkey rsa:3072 -nodes \
   -keyout "$TMP_CERT/server.key" \
   -out "$TMP_CERT/server.csr" \
   -subj "/C=RU/O=MED-NOTIFY/CN=$SERVER_IP" >/dev/null 2>&1
-openssl x509 -req -in "$TMP_CERT/server.csr" \
-  -CA "$CA_CERT_SOURCE" -CAkey "$CA_KEY" -CAserial "$TMP_CERT/ca.srl" -CAcreateserial \
+flock -x "$CA_SERIAL_FILE.lock" openssl x509 -req -in "$TMP_CERT/server.csr" \
+  -CA "$CA_CERT_SOURCE" -CAkey "$CA_KEY" -CAserial "$CA_SERIAL_FILE" -CAcreateserial \
   -out "$TMP_CERT/server.crt" -days 730 -sha256 \
   -extfile "$TMP_CERT/server.ext" >/dev/null 2>&1 || die "Не удалось выпустить серверный сертификат"
+
+# Remove the temporary CA private key as soon as the server certificate is issued.
+rm -rf "$TMP_CA"
+TMP_CA=""
 install -o "$APP_NAME" -g "$APP_NAME" -m 600 "$TMP_CERT/server.key" "$APP_ROOT/certs/server.key"
 install -o "$APP_NAME" -g "$APP_NAME" -m 644 "$TMP_CERT/server.crt" "$APP_ROOT/certs/server.crt"
 chown "$APP_NAME:$APP_NAME" "$APP_ROOT/certs/ca.crt"
