@@ -46,7 +46,7 @@
             }
           ]
         },
-        "limit": 1
+        "limit": 2
       },
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
@@ -60,7 +60,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const request = $('Parse Request').first().json;\nconst row = $input.first().json;\nconst found = Boolean(row && row.id);\nif (!found) {\n  return [{ json: { update: false, response: { found: false, fio: request.fio } } }];\n}\nif (request.action === 'check') {\n  return [{ json: { update: false, response: { found: true, fio: request.fio } } }];\n}\nreturn [{\n  json: {\n    update: true,\n    new_computer_id: request.action === 'reset' ? null : request.computer_id,\n    response: {\n      found: true,\n      fio: request.fio,\n      action: request.action,\n      computer_id: request.computer_id\n    }\n  }\n}];"
+        "jsCode": "const request = $('Parse Request').first().json;\nconst rows = $input.all();\nif (rows.length > 1) throw new Error(\"В report_recipients найдено несколько строк с таким ФИО\");\nconst row = rows.length ? rows[0].json : {};\nconst found = Boolean(row && row.id);\nif (!found) {\n  return [{ json: { update: false, response: { found: false, fio: request.fio } } }];\n}\nif (request.action === 'check') {\n  return [{ json: { update: false, response: { found: true, fio: request.fio } } }];\n}\nreturn [{\n  json: {\n    update: true,\n    new_computer_id: request.action === 'reset' ? null : request.computer_id,\n    response: {\n      found: true,\n      fio: request.fio,\n      action: request.action,\n      computer_id: request.computer_id\n    }\n  }\n}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
