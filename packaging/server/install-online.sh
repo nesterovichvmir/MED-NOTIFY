@@ -29,7 +29,7 @@ curl -fL --retry 3 --retry-delay 2 "$ARCHIVE_URL" -o "$TMP_DIR/source.tar.gz" ||
 mkdir "$TMP_DIR/source"
 tar -xzf "$TMP_DIR/source.tar.gz" --strip-components=1 -C "$TMP_DIR/source" || die "Не удалось распаковать архив."
 
-INSTALLER="$TMP_DIR/source/packaging/server/install.sh"
-[[ -f "$INSTALLER" ]] || die "В архиве отсутствует packaging/server/install.sh"
-log "Запуск основного установщика"
+INSTALLER="$TMP_DIR/source/install.sh"
+[[ -f "$INSTALLER" ]] || die "В архиве отсутствует корневой install.sh"
+log "Запуск общего установщика MED-NOTIFY, СЭМД и VK → MAX"
 bash "$INSTALLER" </dev/tty
