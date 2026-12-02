@@ -223,4 +223,4 @@ printf 'Корневой сертификат клиентов: %s/certs/ca.crt\
 printf 'Конфигурация: %s/config/server.env\n' "$APP_ROOT"
 printf 'База SQLite: %s/data/notifications.db\n' "$APP_ROOT"
 printf 'Журнал службы: journalctl -u med-notify -f\n'
-printf '\\nНастройка n8n и workflow выполняется общим установщиком. Клиентские файлы не изменяются.\\n'
+printf '\nНастройка n8n и workflow выполняется общим установщиком. Клиентские файлы не изменяются.\n'
