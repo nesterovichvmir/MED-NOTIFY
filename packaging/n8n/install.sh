@@ -13,9 +13,25 @@ if [[ -z "${STY:-}" ]]; then
 fi
 . /etc/os-release
 [[ "$ID" == "ubuntu" && ( "$VERSION_ID" == "22.04" || "$VERSION_ID" == "24.04" ) ]] || fail "В этой версии официально поддерживается только Ubuntu Server 22.04/24.04 LTS. Обнаружено: $PRETTY_NAME"
-echo "1. Только СЭМД"; echo "2. Только VK → MAX"; echo "3. СЭМД + VK → MAX"
-read -r -p "Выберите вариант [1-3]: " choice
-case "$choice" in 1) MODULES="semd";; 2) MODULES="vk";; 3) MODULES="semd vk";; *) fail "Нужно выбрать 1, 2 или 3.";; esac
+MODULES="${MED_NOTIFY_MODULES:-${MODULES:-}}"
+if [[ -z "$MODULES" ]]; then
+  echo "1. Только MED-NOTIFY (с интеграцией n8n)"
+  echo "2. MED-NOTIFY + СЭМД"
+  echo "3. MED-NOTIFY + VK → MAX"
+  echo "4. MED-NOTIFY + СЭМД + VK → MAX"
+  read -r -p "Выберите вариант [1-4]: " choice
+  case "$choice" in
+    1) MODULES="med" ;;
+    2) MODULES="med semd" ;;
+    3) MODULES="med vk" ;;
+    4) MODULES="med semd vk" ;;
+    *) fail "Нужно выбрать 1, 2, 3 или 4." ;;
+  esac
+fi
+[[ " $MODULES " == *" med "* ]] || fail "В общий комплект обязательно входит модуль MED-NOTIFY."
+for module in $MODULES; do
+  case "$module" in med|semd|vk) ;; *) fail "Неизвестный модуль: $module." ;; esac
+done
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y ca-certificates curl git jq openssl python3 dnsutils netcat-openbsd
