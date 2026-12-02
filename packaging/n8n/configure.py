@@ -264,7 +264,7 @@ def install_med_notify(key):
     if os.geteuid()!=0: die("Для сохранения адреса webhook запустите установщик через sudo.")
     webhook_url=BASE+"/webhook/"+path
     url_file=Path("/root/.med-notify-n8n-webhook-url")
-    url_file.write_text(webhook_url+"\\n",encoding="utf-8")
+    url_file.write_text(webhook_url+"\n",encoding="utf-8")
     url_file.chmod(0o600)
     print("Интеграция MED-NOTIFY с n8n настроена; адрес webhook сохранён в /root/.med-notify-n8n-webhook-url.")
 def callbacks(domain,token):
