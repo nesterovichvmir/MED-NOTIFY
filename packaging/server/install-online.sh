@@ -9,8 +9,15 @@ log() { printf '[MED-NOTIFY] %s\n' "$*"; }
 die() { printf '[ОШИБКА] %s\n' "$*" >&2; exit 1; }
 
 [[ "${EUID}" -eq 0 ]] || die "Запусти команду через sudo."
-command -v curl >/dev/null 2>&1 || die "Не найдена команда curl."
-command -v tar >/dev/null 2>&1 || die "Не найдена команда tar."
+command -v apt-get >/dev/null 2>&1 || die "Не найден apt-get. Поддерживается Ubuntu."
+export DEBIAN_FRONTEND=noninteractive
+if ! command -v curl >/dev/null 2>&1 || ! command -v tar >/dev/null 2>&1; then
+  log "Установка компонентов, необходимых для загрузки установщика"
+  apt-get update
+  apt-get install -y --no-install-recommends ca-certificates curl tar
+fi
+command -v curl >/dev/null 2>&1 || die "Не удалось установить curl."
+command -v tar >/dev/null 2>&1 || die "Не удалось установить tar."
 [[ -r /dev/tty && -w /dev/tty ]] || die "Для интерактивной установки нужен терминал."
 
 TMP_DIR="$(mktemp -d -t med-notify-install.XXXXXX)"
