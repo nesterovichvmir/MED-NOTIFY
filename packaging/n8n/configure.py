@@ -105,6 +105,7 @@ def import_activate(key,w):
     d=api(key,"/workflows/"+wid)
     if not isinstance(d,dict) or d.get("active") is not True: die("n8n не подтвердил активацию "+w["name"])
     print("Импортирован и активирован workflow: "+w["name"])
+    return wid
 def host_command(args,input_text=None):
     r=subprocess.run(args,input=input_text,capture_output=True,text=True)
     if r.returncode: die("Команда на хосте завершилась ошибкой: "+" ".join(args)+"; "+r.stderr.strip())
@@ -222,15 +223,50 @@ def sql_check(host,port):
     except Exception as e: die("Нет TCP-доступа к SQL Server "+host+":"+str(port)+": "+str(e))
 def table_id(key):
     t=next((x for x in items(api(key,"/data-tables?limit=250")) if x.get("name")=="report_recipients"),None)
-    if t is None: t=unwrap(api(key,"/data-tables","POST",{"name":"report_recipients","columns":[{"name":"fio","type":"string"},{"name":"max_user_id","type":"number"}]}))
+    if t is None: t=unwrap(api(key,"/data-tables","POST",{"name":"report_recipients","columns":[{"name":"fio","type":"string"},{"name":"max_user_id","type":"number"},{"name":"computer_id","type":"number"}]}))
     tid=t.get("id") if isinstance(t,dict) else None
     if not tid: die("Не удалось создать/найти report_recipients: "+str(t))
     cols=items(api(key,"/data-tables/"+str(tid)+"/columns")); known={x.get("name") for x in cols}
-    for name,typ in (("fio","string"),("max_user_id","number")):
+    for name,typ in (("fio","string"),("max_user_id","number"),("computer_id","number")):
         if name not in known: api(key,"/data-tables/"+str(tid)+"/columns","POST",{"name":name,"type":typ})
     cols=items(api(key,"/data-tables/"+str(tid)+"/columns")); got={x.get("name"):x.get("type") for x in cols}
-    if got.get("fio")!="string" or got.get("max_user_id")!="number": die("Неверная схема report_recipients: "+str(got))
+    if got.get("fio")!="string" or got.get("max_user_id")!="number" or got.get("computer_id")!="number": die("Неверная схема report_recipients: "+str(got))
     return str(tid)
+def install_med_notify(key):
+    name="MED-NOTIFY — проверка и регистрация ПК"
+    tid=table_id(key)
+    existing=next((w for w in items(api(key,"/workflows?limit=250")) if w.get("name")==name),None)
+    if existing:
+        if existing.get("active") is not True:
+            die("Workflow "+name+" уже существует, но не активен. Он не изменён; проверьте его вручную.")
+        full=api(key,"/workflows/"+str(existing.get("id")))
+        if not isinstance(full,dict) or not isinstance(full.get("nodes"),list):
+            die("Не удалось прочитать существующий workflow "+name)
+        hooks=[n for n in full["nodes"] if n.get("name")=="MED-NOTIFY Webhook" and n.get("type")=="n8n-nodes-base.webhook"]
+        if len(hooks)!=1 or not hooks[0].get("parameters",{}).get("path"):
+            die("Существующий workflow "+name+" имеет неожиданную структуру. Он не изменён.")
+        path=str(hooks[0]["parameters"]["path"])
+        for n in full["nodes"]:
+            if n.get("type")=="n8n-nodes-base.dataTable":
+                ref=n.get("parameters",{}).get("dataTableId",{}).get("value")
+                if str(ref)!=str(tid):
+                    die("Существующий workflow "+name+" ссылается на другую Data Table. Автоматическая замена запрещена.")
+        print("Используется существующий активный workflow MED-NOTIFY без изменений.")
+    else:
+        w=prepare(ROOT/"workflow.med-notify.template.json",name)
+        path="med-notify-employee-"+secrets.token_hex(24)
+        for n in w["nodes"]:
+            if n.get("name")=="MED-NOTIFY Webhook":
+                n["parameters"]["path"]=path
+            if n.get("type")=="n8n-nodes-base.dataTable":
+                n["parameters"]["dataTableId"]={"__rl":True,"value":tid,"mode":"list","cachedResultName":"report_recipients"}
+        import_activate(key,w)
+    if os.geteuid()!=0: die("Для сохранения адреса webhook запустите установщик через sudo.")
+    webhook_url=BASE+"/webhook/"+path
+    url_file=Path("/root/.med-notify-n8n-webhook-url")
+    url_file.write_text(webhook_url+"\\n",encoding="utf-8")
+    url_file.chmod(0o600)
+    print("Интеграция MED-NOTIFY с n8n настроена; адрес webhook сохранён в /root/.med-notify-n8n-webhook-url.")
 def callbacks(domain,token):
     h={"Authorization":token}; url="https://platform-api2.max.ru/subscriptions"
     _,r=request(url,headers=h,timeout=30)
@@ -312,7 +348,7 @@ def module_banner(number,total,title,description):
 
 def main():
     if not BASE.startswith("https://"): die("Не задан корректный HTTPS N8N_BASE_URL.")
-    if not MODULES or any(m not in ("semd","vk") for m in MODULES): die("Не задан корректный список модулей.")
+    if not MODULES or any(m not in ("med","semd","vk") for m in MODULES) or "med" not in MODULES: die("Не задан корректный список модулей MED-NOTIFY/n8n.")
     print("Создайте Owner (для новой установки), затем откройте Settings → n8n API → Create an API key.")
     keyfile=Path("/root/.n8n-api-key")
     key=""
@@ -333,7 +369,8 @@ def main():
         keyfile.write_text(key+"\n",encoding="utf-8")
         keyfile.chmod(0o600)
         print("n8n API Key сохранён в /root/.n8n-api-key с правами 600.")
-    selected=list(MODULES)
+    install_med_notify(key)
+    selected=[m for m in MODULES if m in ("semd","vk")]
     all_workflows=items(api(key,"/workflows?limit=250"))
     for module,workflow in (("semd","Report СЭМД"),("vk","VK → MAX (v2)")):
         existing=next((w for w in all_workflows if w.get("name")==workflow),None)
@@ -343,7 +380,7 @@ def main():
             print("Модуль "+workflow+" уже установлен и активен. Он пропускается без изменений.")
             selected.remove(module)
     if not selected:
-        print("Все выбранные модули уже установлены. Никакие изменения не внесены.")
+        print("Базовая интеграция MED-NOTIFY готова; дополнительные workflow СЭМД/VK не выбраны.")
         return
     required=[]
     if "semd" in selected: required.append(("n8n-nodes-max","1.1.2"))
