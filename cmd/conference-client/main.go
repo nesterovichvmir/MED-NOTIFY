@@ -170,7 +170,8 @@ func (c *Client) pollOnce(ctx context.Context, cfg Config) error {
 	}
 	u := &url.URL{Scheme: "sqlserver", Host: net.JoinHostPort(cfg.ServerIP, "1433"), User: url.UserPassword(cfg.Login, cfg.Password)}
 	q := u.Query()
-	q.Set("encrypt", "disable")
+	q.Set("encrypt", "true")
+	q.Set("TrustServerCertificate", "false")
 	u.RawQuery = q.Encode()
 	db, err := sql.Open("sqlserver", u.String())
 	if err != nil {
