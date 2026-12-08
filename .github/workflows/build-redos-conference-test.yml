@@ -1,0 +1,33 @@
+name: Build RED OS conference test client
+
+on:
+  push:
+    branches:
+      - test/redos-conference-notifications
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: true
+      - name: Install Fyne build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev
+      - name: Resolve dependencies
+        run: go mod tidy
+      - name: Build client
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=1 go build -o dist/med-notify-conference ./cmd/conference-client
+          cp conference.sql dist/conference.sql
+      - uses: actions/upload-artifact@v4
+        with:
+          name: med-notify-redos-conference-test
+          path: dist/
+          retention-days: 14
