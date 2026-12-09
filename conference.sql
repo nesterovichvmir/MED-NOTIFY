@@ -1,7 +1,11 @@
 -- Выборка протоколов текущего дня, назначенных конкретному врачу.
 -- ФИО передается приложением в параметре @fio.
+-- ConferenceReason содержит повод консилиума.
 -- При перезапуске клиента уведомления по записям текущего дня могут прийти повторно.
-SELECT c.ConferenceID, c.ProtocolDate
+SELECT
+    c.ConferenceID,
+    c.ProtocolDate,
+    c.ConferenceReason
 FROM dbo.Conference AS c
 INNER JOIN dbo.Worker AS w ON w.WorkerID = c.ChiefWorkerID_Ref
 WHERE w.WorkerName = @fio
