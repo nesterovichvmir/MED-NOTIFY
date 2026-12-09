@@ -23,7 +23,7 @@ import (
 	_ "github.com/microsoft/go-mssqldb"
 )
 
-const pollInterval = time.Minute
+const pollInterval = 10 * time.Minute
 
 type Config struct {
 	ServerIP string `json:"server_ip"`
@@ -46,7 +46,7 @@ func main() {
 	a := app.NewWithID("ru.cardio32.mednotify.conference")
 	c := &Client{app: a, shownIDs: make(map[int64]bool)}
 	c.window = a.NewWindow("MED-NOTIFY — консилиумы")
-	c.window.Resize(fyne.NewSize(440, 200))
+	c.window.Resize(fyne.NewSize(500, 260))
 	c.status = widget.NewLabel("Ожидание настройки подключения")
 
 	if trayApp, ok := a.(desktop.App); ok {
@@ -87,7 +87,8 @@ func (c *Client) showSettings() {
 	login := widget.NewEntry()
 	login.SetPlaceHolder("Логин SQL")
 	login.SetText(cfg.Login)
-	password := widget.NewPasswordEntry()
+	password := widget.NewEntry()
+	password.Password = true
 	password.SetPlaceHolder("Пароль SQL")
 	password.SetText(cfg.Password)
 	fio := widget.NewEntry()
@@ -122,7 +123,7 @@ func (c *Client) showSettings() {
 		}
 		c.applyConfig(next)
 	}, c.window)
-	form.Resize(fyne.NewSize(500, 300))
+	form.Resize(fyne.NewSize(560, 420))
 	form.Show()
 }
 
@@ -141,7 +142,7 @@ func (c *Client) applyConfig(cfg Config) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cancel = cancel
-	c.status.SetText("Настройки сохранены. Опрос БД выполняется каждую минуту.")
+	c.status.SetText("Настройки сохранены. Опрос БД выполняется каждые 10 минут.")
 	c.window.Hide()
 	if err := enableAutostart(); err != nil {
 		c.status.SetText("Автозапуск не настроен: " + err.Error())
@@ -214,13 +215,22 @@ func (c *Client) pollOnce(ctx context.Context, cfg Config) error {
 			dateText = protocolDate.Time.Format("02.01.2006 15:04")
 		}
 		fyne.Do(func() {
-			c.app.SendNotification(&fyne.Notification{
-				Title: "Новый протокол консилиума",
-				Content: fmt.Sprintf("Вам назначен новый протокол консилиума. Дата: %s", dateText),
-			})
+			c.showConferenceNotification(dateText)
 		})
 	}
 	return rows.Err()
+}
+
+func (c *Client) showConferenceNotification(dateText string) {
+	w := c.app.NewWindow("Новый протокол консилиума")
+	w.Resize(fyne.NewSize(460, 190))
+	content := container.NewVBox(
+		widget.NewLabelWithStyle("Вам назначен новый протокол консилиума", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
+		widget.NewLabel("Дата: "+dateText),
+		widget.NewButton("Закрыть", func() { w.Close() }),
+	)
+	w.SetContent(container.NewPadded(content))
+	w.Show()
 }
 
 func loadQuery() (string, error) {
