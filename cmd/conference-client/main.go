@@ -46,7 +46,7 @@ func main() {
 	a := app.NewWithID("ru.cardio32.mednotify.conference")
 	c := &Client{app: a, shownIDs: make(map[int64]bool)}
 	c.window = a.NewWindow("MED-NOTIFY — консилиумы")
-	c.window.Resize(fyne.NewSize(440, 180))
+	c.window.Resize(fyne.NewSize(440, 200))
 	c.status = widget.NewLabel("Ожидание настройки подключения")
 
 	if trayApp, ok := a.(desktop.App); ok {
@@ -62,6 +62,7 @@ func main() {
 		widget.NewLabelWithStyle("Уведомления о консилиумах", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
 		widget.NewSeparator(),
 		c.status,
+		widget.NewLabel("Подключение шифруется; сертификат SQL Server не проверяется (режим совместимости)."),
 		widget.NewButton("Настройки подключения", c.showSettings),
 	))
 
@@ -171,7 +172,10 @@ func (c *Client) pollOnce(ctx context.Context, cfg Config) error {
 	u := &url.URL{Scheme: "sqlserver", Host: net.JoinHostPort(cfg.ServerIP, "1433"), User: url.UserPassword(cfg.Login, cfg.Password)}
 	q := u.Query()
 	q.Set("encrypt", "true")
-	q.Set("TrustServerCertificate", "false")
+	// The SQL Server certificate in the target environment does not contain
+	// the server IP/name in SAN. Keep transport encryption enabled, but skip
+	// certificate identity/CA validation so installation requires no server changes.
+	q.Set("TrustServerCertificate", "true")
 	u.RawQuery = q.Encode()
 	db, err := sql.Open("sqlserver", u.String())
 	if err != nil {
