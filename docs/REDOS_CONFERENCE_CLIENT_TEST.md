@@ -2,7 +2,7 @@
 
 Отдельный тестовый клиент без серверной части MED-NOTIFY.
 
-## Сборка
+## Сборка на RED OS
 
 На RED OS с установленными Go и системными библиотеками Fyne:
 
@@ -12,6 +12,26 @@ go build -o med-notify-conference ./cmd/conference-client
 ```
 
 Положите `conference.sql` рядом с исполняемым файлом и запустите программу от обычного пользователя.
+
+## Сборка для Windows 10
+
+Сборку рекомендуется выполнять на Windows 10 x64 с установленными Go и GCC из MSYS2/MinGW-w64 (Fyne использует CGO).
+
+В PowerShell в каталоге проекта:
+
+```powershell
+go mod tidy
+$env:CGO_ENABLED = "1"
+$env:GOOS = "windows"
+$env:GOARCH = "amd64"
+go build -ldflags="-H=windowsgui" -o med-notify-conference.exe ./cmd/conference-client
+```
+
+Рядом с `med-notify-conference.exe` положите файл `conference.sql`. Запускайте EXE от имени обычного пользователя Windows — права администратора не нужны.
+
+После первого сохранения настроек клиент добавляет себя в автозапуск текущего пользователя через раздел реестра `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run`. При необходимости автозапуск можно отключить через Диспетчер задач → Автозагрузка.
+
+Файл настроек Windows хранится в `%AppData%\\med-notify-conference\\config.json`.
 
 ## Работа
 
