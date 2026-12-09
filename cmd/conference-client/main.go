@@ -20,6 +20,7 @@ import (
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
+	"med-notify-client/internal/notification"
 	_ "github.com/microsoft/go-mssqldb"
 )
 
@@ -198,7 +199,8 @@ func (c *Client) pollOnce(ctx context.Context, cfg Config) error {
 	for rows.Next() {
 		var id int64
 		var protocolDate sql.NullTime
-		if err := rows.Scan(&id, &protocolDate); err != nil {
+		var conferenceReason sql.NullString
+		if err := rows.Scan(&id, &protocolDate, &conferenceReason); err != nil {
 			return err
 		}
 		c.mu.Lock()
@@ -210,27 +212,27 @@ func (c *Client) pollOnce(ctx context.Context, cfg Config) error {
 		if alreadyShown {
 			continue
 		}
+
 		dateText := "не указана"
 		if protocolDate.Valid {
 			dateText = protocolDate.Time.Format("02.01.2006 15:04")
 		}
+		reasonText := strings.TrimSpace(conferenceReason.String)
+		if reasonText == "" {
+			reasonText = "не указан"
+		}
+		if runes := []rune(reasonText); len(runes) > 360 {
+			reasonText = string(runes[:360]) + "…"
+		}
+
+		message := fmt.Sprintf("Дата: %s\nПовод: %s", dateText, reasonText)
 		fyne.Do(func() {
-			c.showConferenceNotification(dateText)
+			if err := notification.Show(c.app, "Вам назначен новый протокол консилиума", message); err != nil {
+				c.status.SetText("Не удалось показать уведомление: " + err.Error())
+			}
 		})
 	}
 	return rows.Err()
-}
-
-func (c *Client) showConferenceNotification(dateText string) {
-	w := c.app.NewWindow("Новый протокол консилиума")
-	w.Resize(fyne.NewSize(460, 190))
-	content := container.NewVBox(
-		widget.NewLabelWithStyle("Вам назначен новый протокол консилиума", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
-		widget.NewLabel("Дата: "+dateText),
-		widget.NewButton("Закрыть", func() { w.Close() }),
-	)
-	w.SetContent(container.NewPadded(content))
-	w.Show()
 }
 
 func loadQuery() (string, error) {
@@ -290,4 +292,3 @@ func loadConfig() (*Config, error) {
 	}
 	return &cfg, nil
 }
-
