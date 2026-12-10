@@ -21,16 +21,19 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 	"med-notify-client/internal/notification"
+	"med-notify-client/internal/securestore"
 	_ "github.com/microsoft/go-mssqldb"
 )
 
 const pollInterval = 10 * time.Minute
 
 type Config struct {
-	ServerIP string `json:"server_ip"`
-	Login    string `json:"login"`
-	Password string `json:"password"`
-	FIO      string `json:"fio"`
+	ServerIP         string `json:"server_ip"`
+	Login            string `json:"login"`
+	Password         string `json:"-"`
+	ProtectedPassword string `json:"password_protected,omitempty"`
+	LegacyPassword   string `json:"password,omitempty"`
+	FIO              string `json:"fio"`
 }
 
 type Client struct {
@@ -264,7 +267,28 @@ func saveConfig(cfg Config) error {
 	if err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(cfg, "", "  ")
+
+	protectedPassword := ""
+	if cfg.Password != "" {
+		keyPath := filepath.Join(filepath.Dir(path), "password.key")
+		protectedPassword, err = securestore.Encrypt(cfg.Password, keyPath)
+		if err != nil {
+			return fmt.Errorf("не удалось защитить пароль: %w", err)
+		}
+	}
+
+	stored := struct {
+		ServerIP          string `json:"server_ip"`
+		Login             string `json:"login"`
+		ProtectedPassword string `json:"password_protected,omitempty"`
+		FIO               string `json:"fio"`
+	}{
+		ServerIP:          cfg.ServerIP,
+		Login:             cfg.Login,
+		ProtectedPassword: protectedPassword,
+		FIO:               cfg.FIO,
+	}
+	data, err := json.MarshalIndent(stored, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -289,6 +313,31 @@ func loadConfig() (*Config, error) {
 	var cfg Config
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return nil, err
+	}
+
+	keyPath := filepath.Join(filepath.Dir(path), "password.key")
+	if cfg.ProtectedPassword != "" {
+		cfg.Password, err = securestore.Decrypt(cfg.ProtectedPassword, keyPath)
+		if err != nil {
+			return nil, fmt.Errorf("не удалось прочитать сохранённый пароль: %w", err)
+		}
+		if cfg.LegacyPassword != "" {
+			cfg.LegacyPassword = ""
+			if err := saveConfig(cfg); err != nil {
+				return nil, fmt.Errorf("пароль расшифрован, но не удалось удалить старое поле из конфигурации: %w", err)
+			}
+		}
+		return &cfg, nil
+	}
+
+	// Migrate the previous plaintext password field once, then rewrite config.json
+	// without the password. The in-memory Config keeps the decrypted value for SQL.
+	if cfg.LegacyPassword != "" {
+		cfg.Password = cfg.LegacyPassword
+		cfg.LegacyPassword = ""
+		if err := saveConfig(cfg); err != nil {
+			return nil, fmt.Errorf("не удалось перенести пароль в защищённое хранилище: %w", err)
+		}
 	}
 	return &cfg, nil
 }
