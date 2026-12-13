@@ -16,24 +16,26 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
+	_ "github.com/microsoft/go-mssqldb"
+	"image/color"
 	"med-notify-client/internal/notification"
 	"med-notify-client/internal/securestore"
-	_ "github.com/microsoft/go-mssqldb"
 )
 
-const pollInterval = 10 * time.Minute
+const pollInterval = 5 * time.Minute
 
 type Config struct {
-	ServerIP         string `json:"server_ip"`
-	Login            string `json:"login"`
-	Password         string `json:"-"`
+	ServerIP          string `json:"server_ip"`
+	Login             string `json:"login"`
+	Password          string `json:"-"`
 	ProtectedPassword string `json:"password_protected,omitempty"`
-	LegacyPassword   string `json:"password,omitempty"`
-	FIO              string `json:"fio"`
+	LegacyPassword    string `json:"password,omitempty"`
+	FIO               string `json:"fio"`
 }
 
 type Client struct {
@@ -93,6 +95,7 @@ func (c *Client) showSettings() {
 	login.SetText(cfg.Login)
 	password := widget.NewEntry()
 	password.Password = true
+	password.ActionItem = canvas.NewRectangle(color.Transparent)
 	password.SetPlaceHolder("Пароль SQL")
 	password.SetText(cfg.Password)
 	fio := widget.NewEntry()
@@ -100,7 +103,7 @@ func (c *Client) showSettings() {
 	fio.SetText(cfg.FIO)
 
 	form := dialog.NewForm("Настройки подключения к МИС", "Сохранить", "Отмена", []*widget.FormItem{
-		widget.NewFormItem("IP-адрес сервера БД", ip),
+		widget.NewFormItem("Имя сервера БД", ip),
 		widget.NewFormItem("Логин", login),
 		widget.NewFormItem("Пароль", password),
 		widget.NewFormItem("ФИО врача", fio),
@@ -111,9 +114,9 @@ func (c *Client) showSettings() {
 		}
 		next := Config{
 			ServerIP: strings.TrimSpace(ip.Text),
-			Login: strings.TrimSpace(login.Text),
+			Login:    strings.TrimSpace(login.Text),
 			Password: password.Text,
-			FIO: strings.TrimSpace(fio.Text),
+			FIO:      strings.TrimSpace(fio.Text),
 		}
 		if next.ServerIP == "" || next.Login == "" || next.Password == "" || next.FIO == "" {
 			dialog.ShowInformation("Не заполнены настройки", "Заполните IP, логин, пароль и ФИО врача.", c.window)
@@ -146,7 +149,7 @@ func (c *Client) applyConfig(cfg Config) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cancel = cancel
-	c.status.SetText("Настройки сохранены. Опрос БД выполняется каждые 10 минут.")
+	c.status.SetText("Настройки сохранены. Опрос БД выполняется каждые 5 минут.")
 	c.window.Hide()
 	if err := enableAutostart(); err != nil {
 		c.status.SetText("Автозапуск не настроен: " + err.Error())

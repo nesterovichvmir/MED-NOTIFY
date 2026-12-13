@@ -85,9 +85,12 @@ func Decrypt(encoded, keyPath string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("повреждены данные защищённого пароля: %w", err)
 	}
-	key, err := loadOrCreateKey(keyPath)
+	key, err := os.ReadFile(keyPath)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("не удалось прочитать существующий ключ шифрования: %w", err)
+	}
+	if len(key) != keySize {
+		return "", fmt.Errorf("некорректная длина ключа шифрования")
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {

@@ -1,3 +1,4 @@
+
 //go:build linux
 
 package notification
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -25,6 +27,7 @@ const (
 
 type notificationWindow struct {
 	window fyne.Window
+	title  string
 }
 
 var (
@@ -56,7 +59,7 @@ func screenSize() (int, int, error) {
 		}
 	}
 
-	return 0, 0, fmt.Errorf("не удалось определить размер экрана: установите xrandr или xdpyinfo и проверьте графическую сессию X11")
+	return 0, 0, fmt.Errorf("не удалось определить размер экрана")
 }
 
 func repositionWindows() {
@@ -65,13 +68,35 @@ func repositionWindows() {
 		return
 	}
 
+	output, err := exec.Command("wmctrl", "-lG").Output()
+	if err != nil {
+		return
+	}
+
+	lines := strings.Split(string(output), "\n")
 	for i, item := range windows {
 		x := width - windowWidth - windowMargin
 		y := height - bottomMargin - windowHeight - i*(windowHeight+windowGap)
 		if y < 0 {
 			y = 0
 		}
-		item.window.Move(fyne.NewPos(float32(x), float32(y)))
+
+		for _, line := range lines {
+			if !strings.Contains(line, item.title) {
+				continue
+			}
+
+			fields := strings.Fields(line)
+			if len(fields) < 8 {
+				continue
+			}
+
+			_ = exec.Command(
+				"wmctrl", "-ir", fields[0],
+				"-e", fmt.Sprintf("0,%d,%d,-1,-1", x, y),
+			).Run()
+			break
+		}
 	}
 }
 
@@ -95,7 +120,8 @@ func Show(a fyne.App, title, message string) error {
 	id := windowID
 	windowsMu.Unlock()
 
-	window := a.NewWindow(title + strings.Repeat("\u200B", int(id)))
+	windowTitle := title + strings.Repeat("\u200B", int(id))
+	window := a.NewWindow(windowTitle)
 	window.SetFixedSize(true)
 	window.Resize(fyne.NewSize(windowWidth, windowHeight))
 	window.SetPadded(true)
@@ -115,7 +141,12 @@ func Show(a fyne.App, title, message string) error {
 		closeButton,
 	)))
 
-	item := &notificationWindow{window: window}
+	item := &notificationWindow{window: window, title: windowTitle}
+
+	windowsMu.Lock()
+	windows = append(windows, item)
+	windowsMu.Unlock()
+
 	window.SetOnClosed(func() {
 		windowsMu.Lock()
 		for i, current := range windows {
@@ -129,9 +160,13 @@ func Show(a fyne.App, title, message string) error {
 	})
 
 	window.Show()
-	windowsMu.Lock()
-	windows = append(windows, item)
-	repositionWindows()
-	windowsMu.Unlock()
+
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		windowsMu.Lock()
+		repositionWindows()
+		windowsMu.Unlock()
+	}()
+
 	return nil
 }

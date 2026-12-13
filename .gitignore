@@ -31,3 +31,4 @@ Thumbs.db
 # Local backup copies
 /backup-before-transfer/
 cmd/client/main.go.before-tray-fix
+/med-notify-conference

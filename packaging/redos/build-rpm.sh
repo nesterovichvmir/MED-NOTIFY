@@ -4,11 +4,11 @@ set -Eeuo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 VERSION="1.0.0"
 RELEASE="1"
-PACKAGE="med-notify"
+PACKAGE="med-notify-conference"
 ARCHIVE="${PACKAGE}-${VERSION}.tar.gz"
 
-BINARY="${ROOT_DIR}/dist/med-notify"
-CERT="${ROOT_DIR}/certs/ca.crt"
+BINARY="${ROOT_DIR}/dist/${PACKAGE}"
+SQL="${ROOT_DIR}/conference.sql"
 SPEC="${ROOT_DIR}/packaging/redos/med-notify.spec"
 
 RPMBUILD_DIR="${HOME}/rpmbuild"
@@ -26,25 +26,34 @@ if [[ "$(id -u)" -eq 0 ]]; then
     exit 1
 fi
 
-for file in "$BINARY" "$CERT" "$SPEC"; do
+for cmd in go rpmbuild; do
+    if ! command -v "$cmd" >/dev/null 2>&1; then
+        echo "Ошибка: команда не найдена: $cmd"
+        exit 1
+    fi
+done
+
+for file in "$SQL" "$SPEC"; do
     if [[ ! -f "$file" ]]; then
         echo "Ошибка: не найден файл: $file"
         exit 1
     fi
 done
 
-if ! command -v rpmbuild >/dev/null 2>&1; then
-    echo "Ошибка: rpmbuild не установлен."
-    exit 1
-fi
+mkdir -p "$SOURCES_DIR" "$SPECS_DIR" "${ROOT_DIR}/dist"
 
-mkdir -p "$SOURCES_DIR" "$SPECS_DIR"
+echo "Сборка приложения..."
+(
+    cd "$ROOT_DIR"
+    go build -trimpath -o "$BINARY" ./cmd/conference-client
+)
 
 PACKAGE_ROOT="${STAGING_DIR}/${PACKAGE}-${VERSION}"
+
 install -D -m 755 "$BINARY" \
-    "${PACKAGE_ROOT}/opt/med-notify/med-notify"
-install -D -m 644 "$CERT" \
-    "${PACKAGE_ROOT}/opt/med-notify/certs/ca.crt"
+    "${PACKAGE_ROOT}/opt/${PACKAGE}/${PACKAGE}"
+install -D -m 644 "$SQL" \
+    "${PACKAGE_ROOT}/opt/${PACKAGE}/conference.sql"
 
 tar -czf "${SOURCES_DIR}/${ARCHIVE}" \
     -C "$STAGING_DIR" "${PACKAGE}-${VERSION}"
