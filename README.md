@@ -25,7 +25,7 @@
 
 ### Как работает счётчик СЭМД
 
-Клиент выполняет SQL-запрос непосредственно к SQL Server МИС через существующее подключение. Отдельный серверный API, WebSocket-событие или регистрация рабочего места для счётчика не требуются.
+Клиент выполняет SQL-запрос непосредственно к SQL Server МИС через существующее подключение.
 
 Условия выборки:
 - статус документа: `MedicalDocumentStatusID_Ref = 2`;
@@ -62,7 +62,7 @@ rpm -q med-notify-conference
 Сборку выполняйте от обычного пользователя, не от root. Необходимы Go версии не ниже 1.27.4, RPM build tools и системные библиотеки для GTK/графического трея.
 
 ```bash
-git clone -b feature/conference-semd-counter --single-branch https://github.com/nesterovichvmir/MED-NOTIFY.git
+git clone -b feature/redos-client --single-branch https://github.com/nesterovichvmir/MED-NOTIFY.git
 cd MED-NOTIFY
 chmod +x packaging/redos/build-rpm.sh
 ./packaging/redos/build-rpm.sh
@@ -82,29 +82,6 @@ chmod +x packaging/redos/build-rpm.sh
 | `unsigned_semd.sql` | Запрос количества неподписанных СЭМД |
 | `packaging/redos/` | RPM spec и сценарий сборки RED OS |
 | `install-test-redos.sh` | Тестовая установка бинарного файла и SQL-файлов без обновления RPM-базы |
-
-## Результаты проверки версии 1.0.1
-
-На одном тестовом ПК RED OS подтверждены:
-- установка RPM 1.0.1 поверх RPM 1.0.0;
-- сохранность `config.json` и `password.key`;
-- наличие в пакете `conference.sql` и `unsigned_semd.sql`;
-- сохранность автозагрузки;
-- корректное отображение количества СЭМД для выбранного ФИО;
-- обновление счётчика с периодом 5 минут;
-- работа уведомлений о консилиумах после обновления.
-
-Проверка RPM и файла SHA-256 завершилась успешно. Результат на одном ПК не означает, что пакет проверен на всех конфигурациях RED OS.
-
-## Другие направления репозитория
-
-В репозитории также сохранены отдельные ветки разработки:
-- `feature/linux-server-installer` — серверная установка MED-NOTIFY и интеграционные компоненты;
-- `feature/windows-client` — направление клиента Windows;
-- `feature/redos-client` — более ранняя основа клиента RED OS;
-- `test/redos-conference-notifications` — предыдущая тестовая версия клиента консилиумов.
-
-Эти ветки не входят автоматически в состав RPM клиента консилиумов 1.0.1. Их содержимое и назначение следует оценивать отдельно; не удаляйте их только потому, что они не входят в текущую сборку.
 
 ## Безопасность
 
