@@ -15,7 +15,6 @@ UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\{#AppExeName}
 OutputDir=..\..\dist
 OutputBaseFilename=MED-NOTIFY-Conference-Setup
-SetupIconFile=
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=lowest
@@ -45,5 +44,3 @@ Name: "{group}\Удалить {#AppName}"; Filename: "{uninstallexe}"; Tasks: st
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "Запустить MED-NOTIFY"; Flags: postinstall nowait skipifsilent
 
-[UninstallDelete]
-; Пользовательская конфигурация находится вне каталога установки и не удаляется.
