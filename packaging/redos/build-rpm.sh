@@ -66,12 +66,16 @@ install -m 644 "$SPEC" "${SPECS_DIR}/${PACKAGE}.spec"
 echo "Сборка RPM..."
 rpmbuild -bb "${SPECS_DIR}/${PACKAGE}.spec"
 
-RPM="${RPMBUILD_DIR}/RPMS/x86_64/${PACKAGE}-${VERSION}-${RELEASE}.el7.x86_64.rpm"
+mapfile -t RPM_FILES < <(find "${RPMBUILD_DIR}/RPMS" -maxdepth 2 -type f \
+    -name "${PACKAGE}-${VERSION}-${RELEASE}*.rpm" -print)
 
-if [[ ! -f "$RPM" ]]; then
-    echo "Ошибка: RPM не создан: $RPM"
+if [[ "${#RPM_FILES[@]}" -ne 1 ]]; then
+    echo "Ошибка: ожидался один RPM-файл версии ${VERSION}-${RELEASE}, найдено: ${#RPM_FILES[@]}"
+    printf '%s\n' "${RPM_FILES[@]}"
     exit 1
 fi
+
+RPM="${RPM_FILES[0]}"
 
 (
     cd "$(dirname "$RPM")"
