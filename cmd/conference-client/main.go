@@ -185,10 +185,6 @@ func (c *Client) pollOnce(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	unsignedSEMDQuery, err := loadUnsignedSEMDQuery()
-	if err != nil {
-		return err
-	}
 	u := &url.URL{Scheme: "sqlserver", Host: net.JoinHostPort(cfg.ServerIP, "1433"), User: url.UserPassword(cfg.Login, cfg.Password)}
 	q := u.Query()
 	q.Set("encrypt", "true")
@@ -254,6 +250,13 @@ func (c *Client) pollOnce(ctx context.Context, cfg Config) error {
 		return err
 	}
 	if err := rows.Close(); err != nil {
+		return err
+	}
+
+	// Load the second query only after processing consiliums, so a missing
+	// counter SQL file cannot interrupt existing consilium notifications.
+	unsignedSEMDQuery, err := loadUnsignedSEMDQuery()
+	if err != nil {
 		return err
 	}
 
