@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-VERSION="1.0.0"
+VERSION="1.0.1"
 RELEASE="1"
 PACKAGE="med-notify-conference"
 ARCHIVE="${PACKAGE}-${VERSION}.tar.gz"
