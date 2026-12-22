@@ -30,6 +30,7 @@ MED-NOTIFY conference notification client for RED OS.
 mkdir -p %{buildroot}/opt/med-notify-conference
 install -m 755 opt/med-notify-conference/med-notify-conference %{buildroot}/opt/med-notify-conference/med-notify-conference
 install -m 644 opt/med-notify-conference/conference.sql %{buildroot}/opt/med-notify-conference/conference.sql
+install -m 644 opt/med-notify-conference/unsigned_semd.sql %{buildroot}/opt/med-notify-conference/unsigned_semd.sql
 
 mkdir -p %{buildroot}/usr/share/applications
 cat > %{buildroot}/usr/share/applications/med-notify-conference.desktop <<'DESKTOP'
@@ -48,6 +49,7 @@ chmod 644 %{buildroot}/usr/share/applications/med-notify-conference.desktop
 %dir /opt/med-notify-conference
 /opt/med-notify-conference/med-notify-conference
 /opt/med-notify-conference/conference.sql
+/opt/med-notify-conference/unsigned_semd.sql
 /usr/share/applications/med-notify-conference.desktop
 
 %post
