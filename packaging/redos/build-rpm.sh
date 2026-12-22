@@ -9,6 +9,7 @@ ARCHIVE="${PACKAGE}-${VERSION}.tar.gz"
 
 BINARY="${ROOT_DIR}/dist/${PACKAGE}"
 SQL="${ROOT_DIR}/conference.sql"
+SQL_UNSIGNED="${ROOT_DIR}/unsigned_semd.sql"
 SPEC="${ROOT_DIR}/packaging/redos/med-notify.spec"
 
 RPMBUILD_DIR="${HOME}/rpmbuild"
@@ -33,7 +34,7 @@ for cmd in go rpmbuild; do
     fi
 done
 
-for file in "$SQL" "$SPEC"; do
+for file in "$SQL" "$SQL_UNSIGNED" "$SPEC"; do
     if [[ ! -f "$file" ]]; then
         echo "Ошибка: не найден файл: $file"
         exit 1
@@ -54,6 +55,8 @@ install -D -m 755 "$BINARY" \
     "${PACKAGE_ROOT}/opt/${PACKAGE}/${PACKAGE}"
 install -D -m 644 "$SQL" \
     "${PACKAGE_ROOT}/opt/${PACKAGE}/conference.sql"
+install -D -m 644 "$SQL_UNSIGNED" \
+    "${PACKAGE_ROOT}/opt/${PACKAGE}/unsigned_semd.sql"
 
 tar -czf "${SOURCES_DIR}/${ARCHIVE}" \
     -C "$STAGING_DIR" "${PACKAGE}-${VERSION}"
