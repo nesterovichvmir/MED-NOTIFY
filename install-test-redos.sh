@@ -31,8 +31,13 @@ if [[ "$(printf '%s\n' "1.27.4" "$GO_VERSION" | sort -V | head -n1)" != "1.27.4"
     exit 1
 fi
 
-if [[ "${CGO_ENABLED:-1}" == "0" ]]; then
+if [[ "$(go env CGO_ENABLED)" != "1" ]]; then
     echo "Для сборки графического клиента требуется CGO_ENABLED=1."
+    exit 1
+fi
+
+if ! command -v cc >/dev/null 2>&1; then
+    echo "Не найден C-компилятор (cc), необходимый для сборки Fyne."
     exit 1
 fi
 
