@@ -25,6 +25,7 @@ import (
 	"image/color"
 	"med-notify-client/internal/notification"
 	"med-notify-client/internal/securestore"
+	"med-notify-client/internal/traycounter"
 )
 
 const pollInterval = 5 * time.Minute
@@ -46,6 +47,7 @@ type Client struct {
 	cfg      Config
 	cancel   context.CancelFunc
 	shownIDs map[int64]bool
+	trayApp  desktop.App
 }
 
 func main() {
@@ -56,6 +58,12 @@ func main() {
 	c.status = widget.NewLabel("Ожидание настройки подключения")
 
 	if trayApp, ok := a.(desktop.App); ok {
+		c.trayApp = trayApp
+		if icon, err := traycounter.NewIcon(0); err == nil {
+			trayApp.SetSystemTrayIcon(icon)
+		} else {
+			c.status.SetText("Не удалось создать значок счётчика: " + err.Error())
+		}
 		settingsItem := fyne.NewMenuItem("Настройки", c.showSettings)
 		quitItem := fyne.NewMenuItem("Выход", func() { a.Quit() })
 		quitItem.IsQuit = true
@@ -177,6 +185,10 @@ func (c *Client) pollOnce(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
+	unsignedSEMDQuery, err := loadUnsignedSEMDQuery()
+	if err != nil {
+		return err
+	}
 	u := &url.URL{Scheme: "sqlserver", Host: net.JoinHostPort(cfg.ServerIP, "1433"), User: url.UserPassword(cfg.Login, cfg.Password)}
 	q := u.Query()
 	q.Set("encrypt", "true")
@@ -238,7 +250,43 @@ func (c *Client) pollOnce(ctx context.Context, cfg Config) error {
 			}
 		})
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+
+	var unsignedCount int64
+	if err := db.QueryRowContext(ctx, unsignedSEMDQuery, sql.Named("fio", cfg.FIO)).Scan(&unsignedCount); err != nil {
+		return fmt.Errorf("не удалось получить количество неподписанных СЭМД: %w", err)
+	}
+	c.updateTrayCounter(unsignedCount)
+	return nil
+}
+
+func (c *Client) updateTrayCounter(count int64) {
+	if c.trayApp == nil {
+		return
+	}
+	icon, err := traycounter.NewIcon(count)
+	if err != nil {
+		fyne.Do(func() { c.status.SetText("Не удалось обновить счётчик СЭМД: " + err.Error()) })
+		return
+	}
+	fyne.Do(func() { c.trayApp.SetSystemTrayIcon(icon) })
+}
+
+func loadUnsignedSEMDQuery() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "unsigned_semd.sql"))
+	if err != nil {
+		return "", fmt.Errorf("не удалось прочитать unsigned_semd.sql рядом с программой: %w", err)
+	}
+	return string(data), nil
 }
 
 func loadQuery() (string, error) {
