@@ -1,6 +1,6 @@
 %global debug_package %{nil}
 Name:           med-notify-conference
-Version:        1.0.0
+Version:        1.0.1
 Release:        1%{?dist}
 Summary:        MED-NOTIFY conference notification client
 License:        Proprietary
@@ -107,5 +107,8 @@ fi
 /usr/bin/update-desktop-database /usr/share/applications >/dev/null 2>&1 || :
 
 %changelog
+* Tue Dec 22 2026 Vladimir Nesterovich <nesterovichvmir@gmail.com> - 1.0.1-1
+- Add current-day unsigned SЭМД tray counter
+
 * Thu Dec 10 2026 Vladimir Nesterovich <nesterovichvmir@gmail.com> - 1.0.0-1
 - Add desktop shortcut and user autostart entry
