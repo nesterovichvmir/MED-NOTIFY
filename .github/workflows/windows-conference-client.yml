@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-conference-client-\${{ github.ref }}
+  group: windows-conference-client-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -78,7 +78,7 @@ jobs:
         shell: pwsh
         run: |
           choco install innosetup --yes --no-progress
-          $compiler = "\${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $compiler)) {
             throw "Inno Setup compiler not found: $compiler"
           }
@@ -87,7 +87,7 @@ jobs:
       - name: Create installer
         shell: pwsh
         run: |
-          $compiler = "\${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           & $compiler packaging\windows\med-notify-conference.iss
           if ($LASTEXITCODE -ne 0) {
             throw "Inno Setup failed with exit code $LASTEXITCODE"
