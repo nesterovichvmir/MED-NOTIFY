@@ -108,7 +108,7 @@ fi
 
 %changelog
 * Tue Dec 22 2026 Vladimir Nesterovich <nesterovichvmir@gmail.com> - 1.0.1-1
-- Add current-day unsigned SЭМД tray counter
+- Добавлен счётчик неподписанных СЭМД за текущий день в системном трее
 
 * Thu Dec 10 2026 Vladimir Nesterovich <nesterovichvmir@gmail.com> - 1.0.0-1
 - Add desktop shortcut and user autostart entry
