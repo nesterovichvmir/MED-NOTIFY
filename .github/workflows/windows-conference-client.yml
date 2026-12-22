@@ -1,0 +1,109 @@
+name: Windows Conference Client
+
+on:
+  push:
+    branches:
+      - feature/windows-conference-client
+    paths:
+      - 'cmd/conference-client/**'
+      - 'internal/**'
+      - 'conference.sql'
+      - 'unsigned_semd.sql'
+      - 'go.mod'
+      - 'go.sum'
+      - 'packaging/windows/**'
+      - '.github/workflows/windows-conference-client.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-conference-client-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Windows x64 installer
+    runs-on: windows-2022
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.4'
+          cache: true
+
+      - name: Set up MinGW-w64 (UCRT64)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            make
+
+      - name: Verify build tools
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
+          go version
+          gcc --version
+          go env GOOS GOARCH CGO_ENABLED
+
+      - name: Test Go packages
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
+          $env:CGO_ENABLED = "1"
+          $env:CC = "gcc"
+          go test ./...
+
+      - name: Build Windows x64 client
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
+          $env:CGO_ENABLED = "1"
+          $env:CC = "gcc"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          go build -trimpath -ldflags="-H=windowsgui" -o dist/med-notify-conference.exe ./cmd/conference-client
+          Copy-Item conference.sql, unsigned_semd.sql dist/
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          $compiler = "\${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) {
+            throw "Inno Setup compiler not found: $compiler"
+          }
+          & $compiler /?
+
+      - name: Create installer
+        shell: pwsh
+        run: |
+          $compiler = "\${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $compiler packaging\windows\med-notify-conference.iss
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup failed with exit code $LASTEXITCODE"
+          }
+          if (!(Test-Path dist\MED-NOTIFY-Conference-Setup.exe)) {
+            throw "Installer was not created"
+          }
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: MED-NOTIFY-Conference-Windows-x64
+          path: |
+            dist/med-notify-conference.exe
+            dist/conference.sql
+            dist/unsigned_semd.sql
+            dist/MED-NOTIFY-Conference-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
