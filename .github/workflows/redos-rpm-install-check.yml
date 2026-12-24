@@ -47,7 +47,7 @@ jobs:
           set -Eeuo pipefail
           docker run --rm -v "$PWD:/work" -w /work fedora:42 bash -lc '
             set -Eeuo pipefail
-            dnf install -y gtk3 glib2 libX11 libXrandr libXi libXcursor libXinerama mesa-libGL wmctrl xdg-utils shadow-utils
+            dnf install -y file gtk3 glib2 libX11 libXrandr libXi libXcursor libXinerama mesa-libGL wmctrl xdg-utils shadow-utils
             useradd --create-home medtest
             echo "=== Install published RPM as an upgrade/install transaction ==="
             SUDO_USER=medtest dnf install -y ./med-notify-conference.rpm
