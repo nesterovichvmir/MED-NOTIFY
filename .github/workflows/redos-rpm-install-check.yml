@@ -30,8 +30,9 @@ jobs:
           echo "=== RPM file ==="
           ls -lh med-notify-conference.rpm
           sha256sum med-notify-conference.rpm
-          echo "=== Expected SHA256 from GitHub Release ==="
-          echo "07ee03e51e3612589437b6790f57ed0eee09f0914c6904f7a40a98a32a211c"
+          echo "=== Verify SHA256 against the published GitHub Release digest ==="
+          echo "07ee03e51e3612589437b6790f57ed0eee09f0914c6904f8a7f40a98a32a211c  med-notify-conference.rpm" | sha256sum --check --status
+          echo "SHA256 verified."
           echo "=== RPM metadata ==="
           docker run --rm -v "$PWD:/work" -w /work fedora:42 bash -lc '
             set -Eeuo pipefail
