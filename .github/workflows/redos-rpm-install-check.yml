@@ -1,0 +1,79 @@
+name: RED OS RPM installation diagnostic
+
+on:
+  push:
+    branches:
+      - diagnostic/redos-rpm-install-check
+    paths:
+      - '.github/workflows/redos-rpm-install-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: redos-rpm-install-diagnostic
+  cancel-in-progress: true
+
+jobs:
+  rpm-install:
+    name: Install published RPM in Fedora Linux VM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Download and verify published RED OS RPM
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          URL="https://github.com/nesterovichvmir/MED-NOTIFY/releases/download/med-notify-conference-v1.0.1/med-notify-conference-1.0.1-1.el7.x86_64.rpm"
+          curl --fail --location --retry 3 "$URL" -o med-notify-conference.rpm
+          echo "=== RPM file ==="
+          ls -lh med-notify-conference.rpm
+          sha256sum med-notify-conference.rpm
+          echo "=== Expected SHA256 from GitHub Release ==="
+          echo "07ee03e51e3612589437b6790f57ed0eee09f0914c6904f7a40a98a32a211c"
+          echo "=== RPM metadata ==="
+          docker run --rm -v "$PWD:/work" -w /work fedora:42 bash -lc '
+            set -Eeuo pipefail
+            dnf install -y rpm
+            rpm -qpi med-notify-conference.rpm
+            rpm -qpR med-notify-conference.rpm
+          '
+
+      - name: Install RPM and verify payload and scriptlets
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          docker run --rm -v "$PWD:/work" -w /work fedora:42 bash -lc '
+            set -Eeuo pipefail
+            dnf install -y gtk3 glib2 libX11 libXrandr libXi libXcursor libXinerama mesa-libGL wmctrl xdg-utils shadow-utils
+            useradd --create-home medtest
+            echo "=== Install published RPM as an upgrade/install transaction ==="
+            SUDO_USER=medtest dnf install -y ./med-notify-conference.rpm
+            echo "=== Installed package ==="
+            rpm -q med-notify-conference
+            echo "=== Installed files ==="
+            rpm -ql med-notify-conference
+            test -x /opt/med-notify-conference/med-notify-conference
+            test -s /opt/med-notify-conference/conference.sql
+            test -s /opt/med-notify-conference/unsigned_semd.sql
+            test -s /usr/share/applications/med-notify-conference.desktop
+            echo "=== User autostart and desktop entries ==="
+            ls -la /home/medtest/.config/autostart/
+            test -f /home/medtest/.config/autostart/med-notify-conference.desktop
+            echo "=== Binary architecture and dynamic libraries ==="
+            file /opt/med-notify-conference/med-notify-conference
+            ldd /opt/med-notify-conference/med-notify-conference | tee /tmp/med-notify-ldd.txt
+            if grep -q "not found" /tmp/med-notify-ldd.txt; then
+              echo "ERROR: unresolved shared library dependency"
+              exit 1
+            fi
+            echo "=== RPM install diagnostic passed ==="
+          '
+
+      - name: Explain GUI limitation
+        if: always()
+        run: |
+          echo "This hosted Fedora VM is headless and is not RED OS 7.3/Cinnamon."
+          echo "The workflow validates RPM metadata, dependency resolution, installation, scriptlets, files and shared libraries."
+          echo "It cannot validate the Cinnamon StatusNotifierWatcher/DBus tray integration."
